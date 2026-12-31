@@ -3,18 +3,18 @@
 import os
 from dotenv import load_dotenv
 from langchain_community.document_loaders import PyPDFLoader
-from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_ollama import ChatOllama
 from langchain_community.vectorstores import FAISS
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import RunnableParallel, RunnablePassthrough, RunnableLambda
 from langchain_core.output_parsers import StrOutputParser
 from langchain_ollama import OllamaEmbeddings
-
+from pathlib import Path
 
 load_dotenv()  # expects OPENAI_API_KEY in .env
 
-PDF_PATH = "islr.pdf"  # <-- change to your PDF filename
+PDF_PATH = Path(__file__).resolve().parent / "AWS.pdf"  # <-- change to your PDF filename
 
 # 1) Load PDF
 loader = PyPDFLoader(PDF_PATH)
@@ -26,7 +26,15 @@ splits = splitter.split_documents(docs)
 
 # 3) Embed + index
 emb = OllamaEmbeddings(model="nomic-embed-text")
-vs = FAISS.from_documents(splits, emb)
+vs = None
+BATCH = 16
+for i in range(0, len(splits), BATCH):
+    batch = splits[i:i + BATCH]
+    print(f"Embedding chunks {i + 1}-{i + len(batch)} of {len(splits)}", flush=True)
+    if vs is None:
+        vs = FAISS.from_documents(batch, emb)
+    else:
+        vs.add_documents(batch)
 retriever = vs.as_retriever(search_type="similarity", search_kwargs={"k": 4})
 
 # 4) Prompt
