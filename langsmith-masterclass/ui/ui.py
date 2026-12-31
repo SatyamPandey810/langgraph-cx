@@ -37,7 +37,7 @@ def build_index(file_hash: str, _pdf_bytes: bytes):
     splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=150)
     splits = splitter.split_documents(docs)
     if not splits:
-        raise ValueError("PDF se text nahi nikla. Scanned PDF hai toh pehle OCR karo.")
+        raise ValueError("not text found")
 
     emb = NomicEmbeddings(model="nomic-embed-text")
     bar = st.progress(0.0, text="PDF index ho raha hai...")
@@ -61,17 +61,17 @@ def show_sources(sources):
             st.text(text)
 
 
-st.set_page_config(page_title="PDF se poocho", page_icon="📄")
-st.title("PDF se poocho")
+st.set_page_config(page_title="Ask to PDF", page_icon="📄")
+st.title("Ask to PDF")
 
 with st.sidebar:
-    uploaded = st.file_uploader("PDF upload karo", type="pdf")
-    k = st.slider("Kitne chunks retrieve karne hain", 2, 12, 6)
+    uploaded = st.file_uploader("PDF upload PDF", type="pdf")
+    k = st.slider("How much chunks retrieve ", 2, 12, 6)
     if st.button("Chat clear karo"):
         st.session_state.messages = []
 
 if not uploaded:
-    st.info("Shuru karne ke liye sidebar se PDF upload karo.")
+    st.info("start from sidebar")
     st.stop()
 
 pdf_bytes = uploaded.getvalue()
@@ -120,4 +120,4 @@ if question := st.chat_input("PDF ke baare mein poocho"):
                 {"role": "assistant", "content": answer, "sources": sources}
             )
         except Exception as e:
-            st.error(f"Answer nahi aaya: {e}. Check karo ki Ollama chal raha hai.")
+            st.error(f"Answer not found {e}")
