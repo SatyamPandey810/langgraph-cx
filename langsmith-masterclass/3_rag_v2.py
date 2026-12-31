@@ -6,12 +6,13 @@ from dotenv import load_dotenv
 from langsmith import traceable  # <-- key import
 
 from langchain_community.document_loaders import PyPDFLoader
-from langchain.text_splitter import RecursiveCharacterTextSplitter
-from langchain_openai import OpenAIEmbeddings, ChatOpenAI
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.vectorstores import FAISS
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import RunnableParallel, RunnablePassthrough, RunnableLambda
 from langchain_core.output_parsers import StrOutputParser
+from pathlib import Path
+from langchain_ollama import OllamaEmbeddings,ChatOllama
 
 # --- LangSmith env (make sure these are set) ---
 # LANGCHAIN_TRACING_V2=true
@@ -20,7 +21,7 @@ from langchain_core.output_parsers import StrOutputParser
 
 load_dotenv()
 
-PDF_PATH = "islr.pdf"  # change to your file
+PDF_PATH = Path(__file__).resolve().parent / "AWS.pdf"  # <-- change to your PDF filename
 
 # ---------- traced setup steps ----------
 @traceable(name="load_pdf")
@@ -36,22 +37,30 @@ def split_documents(docs, chunk_size=1000, chunk_overlap=150):
     return splitter.split_documents(docs)
 
 @traceable(name="build_vectorstore")
-def build_vectorstore(splits):
-    emb = OpenAIEmbeddings(model="text-embedding-3-small")
-    # FAISS.from_documents internally calls the embedding model:
-    vs = FAISS.from_documents(splits, emb)
+def build_vectorstore(splits, batch_size=16):
+    emb = OllamaEmbeddings(model="nomic-embed-text", base_url="http://127.0.0.1:11434")
+    vs = None
+    for i in range(0, len(splits), batch_size):
+        batch = splits[i:i + batch_size]
+        print(f"Embedding chunks {i + 1}-{i + len(batch)} of {len(splits)}", flush=True)
+        if vs is None:
+            vs = FAISS.from_documents(batch, emb)
+        else:
+            vs.add_documents(batch)
+    if vs is None:
+        raise ValueError("No text found in the PDF. It may be a scanned document.")
     return vs
 
 # You can also trace a “setup” umbrella span if you want:
 @traceable(name="setup_pipeline")
 def setup_pipeline(pdf_path: str):
     docs = load_pdf(pdf_path)
-    splits = split_documents(docs)
+    splits = split_documents(docs)  
     vs = build_vectorstore(splits)
     return vs
 
 # ---------- pipeline ----------
-llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+llm = ChatOllama(model="llama3.2", temperature=0.7)
 
 prompt = ChatPromptTemplate.from_messages([
     ("system", "Answer ONLY from the provided context. If not found, say you don't know."),
